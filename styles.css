@@ -611,3 +611,9 @@ a.kachel { text-decoration: none; color: inherit; }
 .koppeln .fehler { color: var(--warn); margin: 0; text-align: center; }
 body[data-ansicht="koppeln"] .hauptmenue, body[data-ansicht="koppeln"] .kopf-knoepfe, body[data-ansicht="koppeln"] .suche { display: none; }
 body.offline #speicherort { color: var(--d-heute); }
+
+/* ---------- 0.8: Vorführung mit Beispielen ---------- */
+.beispiel-leiste { display:flex; flex-wrap:wrap; gap:6px 16px; align-items:center; justify-content:space-between; padding:8px 16px; background:#E9B949; color:#2B2B1F; font-size:14px; }
+.beispiel-leiste .beispiel-knoepfe { display:flex; gap:12px; }
+.beispiel-leiste .text-btn { color:#2B2B1F; text-decoration:underline; font-weight:600; }
+.fuss .beispiel-link { color:inherit; }

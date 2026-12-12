@@ -21,7 +21,8 @@ const Geraet = {
 const Speicher = (() => {
   const OFFLINE = 'multinote-offline';   // Handy hat ohne Verbindung etwas geändert
   let amPC = false, koppeln = false;
-  const SCHLUESSEL = 'multinote-daten';
+  const VORFUEHRUNG = new URLSearchParams(location.search).has('beispiel');
+  const SCHLUESSEL = VORFUEHRUNG ? 'multinote-beispiel' : 'multinote-daten';
   const leer = () => ({ version: 1, stand: 0, listen: [], vorlagen: [], gelernt: {}, einstellungen: {} });
   let D = leer();
   let modus = 'lokal';           // 'server' oder 'lokal'
@@ -45,7 +46,7 @@ const Speicher = (() => {
 
   async function laden() {
     const lokal = lokalLesen();
-    if (location.hostname.endsWith('github.io')) { modus = 'lokal'; D = normal(lokal); return false; }   // Online-Fassung: nur auf dem Gerät
+    if (VORFUEHRUNG || location.hostname.endsWith('github.io')) { modus = 'lokal'; D = normal(lokal); return false; }   // Online-Fassung: nur auf dem Gerät
     try {
       const r = await holen('api/daten');
       if (r.status === 401) { koppeln = true; }

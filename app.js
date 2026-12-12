@@ -1313,12 +1313,14 @@ async function start() {
   $('#version').textContent = 'v' + self.MULTINOTE_VERSION;
   await Speicher.laden();
   if (Speicher.koppeln) { zeichneKoppeln(); return; }      // Handy im WLAN, noch nicht verbunden
+  if (Beispiel.an && !D().listen.length) await beispieleAnlegen();   // Vorführung: Beispiele beim ersten Öffnen
   // Papierkorb nach 30 Tagen leeren
   const grenze = Date.now() - 30 * 864e5;
   const vorher = D().listen.length;
   endgueltigWeg(D().listen.filter((l) => l.geloescht && l.geloescht <= grenze));
   if (D().listen.length !== vorher) Speicher.speichern();
   speicherortZeigen();
+  beispielLeiste();
   if (Speicher.amPC) { $('#handy-btn').hidden = false; $('#handy-btn').addEventListener('click', handyVerbinden); }
 
   $('#suche').addEventListener('input', (e) => { suchText = e.target.value.trim(); if (ansicht.art !== 'listen') location.hash = '#/listen'; else zeichnen(); });
