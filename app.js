@@ -470,28 +470,47 @@ function neuZeile(l, extra = '', platzhalter = 'Neuer Punkt …') {
 
 // Punkte verschieben: am Griff ziehen (Maus und Finger)
 function ziehbar(container, l, nachher) {
+  // Bewegung über die ganze Seite verfolgen: die Zeile wird beim Ziehen im DOM umgehängt,
+  // dabei ginge eine Zeiger-Bindung am Griff verloren (Zeile sprang nur einen Platz und blieb hängen).
   $$('.griff', container).forEach((g) => g.addEventListener('pointerdown', (ev) => {
+    if (ev.button > 0) return;
     ev.preventDefault();
     const zeile = g.closest('[data-id]');
     const gruppe = zeile.parentElement;
     zeile.classList.add('zieht');
-    g.setPointerCapture(ev.pointerId);
-    const bewegen = (e) => {
+    document.body.classList.add('am-ziehen');
+    let y = ev.clientY, rollen = 0;
+    const einordnen = () => {
       const ueber = [...gruppe.children].filter((x) => x !== zeile && x.dataset.id && !x.classList.contains('erledigt'));
-      const nach = ueber.find((x) => { const r = x.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
-      if (nach) gruppe.insertBefore(zeile, nach); else if (ueber.length) ueber[ueber.length - 1].after(zeile);
+      const nach = ueber.find((x) => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+      if (nach) { if (zeile.nextElementSibling !== nach) gruppe.insertBefore(zeile, nach); }
+      else if (ueber.length && ueber[ueber.length - 1].nextElementSibling !== zeile) ueber[ueber.length - 1].after(zeile);
     };
-    const los = () => {
-      g.removeEventListener('pointermove', bewegen); g.removeEventListener('pointerup', los); g.removeEventListener('pointercancel', los);
-      zeile.classList.remove('zieht');
+    // am Bildschirmrand mitscrollen (Handy, lange Listen)
+    const rand = () => {
+      const h = window.innerHeight, zone = 70;
+      const v = y < zone ? -(zone - y) / 4 : y > h - zone ? (y - (h - zone)) / 4 : 0;
+      if (v) { window.scrollBy(0, v); einordnen(); }
+      rollen = requestAnimationFrame(rand);
+    };
+    rollen = requestAnimationFrame(rand);
+    const bewegen = (e) => { if (e.pointerId !== ev.pointerId) return; e.preventDefault(); y = e.clientY; einordnen(); };
+    const los = (e) => {
+      if (e.pointerId !== ev.pointerId) return;
+      cancelAnimationFrame(rollen);
+      document.removeEventListener('pointermove', bewegen); document.removeEventListener('pointerup', los); document.removeEventListener('pointercancel', los);
+      zeile.classList.remove('zieht'); document.body.classList.remove('am-ziehen');
       const reihenfolge = $$('[data-id]', container).map((x) => x.dataset.id);
-      l.eintraege.sort((a, b) => {
-        const ia = reihenfolge.indexOf(a.id), ib = reihenfolge.indexOf(b.id);
+      const vorher = l.eintraege.map((x) => x.id).join();
+      l.eintraege.sort((p, q) => {
+        const ia = reihenfolge.indexOf(p.id), ib = reihenfolge.indexOf(q.id);
         return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
       });
-      geaendert(l); nachher();
+      if (l.eintraege.map((x) => x.id).join() !== vorher) geaendert(l);
+      nachher();
     };
-    g.addEventListener('pointermove', bewegen); g.addEventListener('pointerup', los); g.addEventListener('pointercancel', los);
+    document.addEventListener('pointermove', bewegen, { passive: false });
+    document.addEventListener('pointerup', los); document.addEventListener('pointercancel', los);
   }));
 }
 

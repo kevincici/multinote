@@ -617,3 +617,8 @@ body.offline #speicherort { color: var(--d-heute); }
 .beispiel-leiste .beispiel-knoepfe { display:flex; gap:12px; }
 .beispiel-leiste .text-btn { color:#2B2B1F; text-decoration:underline; font-weight:600; }
 .fuss .beispiel-link { color:inherit; }
+
+/* ---------- 0.8.1: Verschieben ---------- */
+body.am-ziehen { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+body.am-ziehen .griff { cursor: grabbing; }
+.zieht { position: relative; z-index: 2; box-shadow: 0 4px 14px rgba(0,0,0,.18); }

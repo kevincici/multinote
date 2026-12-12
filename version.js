@@ -1,2 +1,2 @@
 /* MultiNote – Version: EINZIGE Stelle. Bei jeder Änderung in app/ erhöhen (Kopfzeile + Offline-Speicher). */
-self.MULTINOTE_VERSION = '0.8.0';
+self.MULTINOTE_VERSION = '0.8.1';
