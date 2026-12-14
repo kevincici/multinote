@@ -34,6 +34,20 @@ async function beispieleAnlegen() {
   const er = neu(td, 'Müll-Kalender aufhängen'); er.erledigt = true; er.erledigtAm = vor(300);
   fertig(td, 15, true);
 
+  // 3b To-Do++ – Spalten wie Excel: Wer, Kontakt, Kosten, Notiz
+  const tp = tpVorbereiten(neueListe('todoplus', 'Gartenhaus bauen'));
+  const [sWer, sKontakt] = tp.spalten;
+  const sKosten = { id: uid(), name: 'Kosten', art: 'zahl' };
+  tp.spalten.splice(2, 0, sKosten);
+  ['Ich', 'Bruder', 'Firma'].forEach((w) => optionDazu(sWer, w));
+  const zp = (text, faellig, wer, kontakt, kosten, notiz, prio) => { const e = neu(tp, text, { faellig: faellig === null ? '' : tag(faellig), prio: !!prio }); e.werte = {}; if (wer) e.werte[sWer.id] = wer; if (kontakt) e.werte[sKontakt.id] = kontakt; if (kosten) e.werte[sKosten.id] = kosten; if (notiz) e.werte[tp.spalten[3].id] = notiz; return e; };
+  zp('Baugenehmigung klären', -2, 'Ich', { name: 'Bauamt', person: 'Frau Berger', tel: '0123 45678-0', mail: 'bauamt@example.org', info: 'Di und Do 8–12 Uhr' }, 0, 'Bis 30 m³ meist genehmigungsfrei', true);
+  zp('Fundament gießen', 6, 'Firma', { name: 'Bau Müller GmbH', tel: '0123 98765', web: 'example.org' }, 850, 'Angebot liegt vor');
+  zp('Holz bestellen', 9, 'Bruder', { name: 'Holzhandel Nord', tel: '0123 55555', adresse: 'Industriestraße 4' }, 2300);
+  zp('Dachpappe und Schrauben kaufen', 14, 'Ich', null, 180);
+  zp('Aufbau-Wochenende planen', 21, 'Bruder', null, 0, 'Grill und Getränke für die Helfer');
+  fertig(tp, 20);
+
   // 4 Packliste – Vorlage Kroatien, teilweise gepackt
   const pk = vorlage('v-kroatien'); pk.titel = 'Kroatien Sommer';
   pk.eintraege.forEach((e, i) => { if (i % 3 === 0) e.erledigt = true; });

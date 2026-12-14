@@ -106,6 +106,7 @@ function ausVorlage(v) {
   if (v.punkte) for (const p of v.punkte) l.eintraege.push(eintragNeu(l, p));
   if (v.posten) for (const [text, kategorie, menge, einheit, preis] of v.posten) l.eintraege.push({ id: uid(), text, kategorie, menge, einheit, preis, tatsaechlich: '', bezahlt: false });
   if (v.eintraege) for (const e of v.eintraege) l.eintraege.push(Object.assign({}, e, { id: uid(), erledigt: false, erledigtAm: null, bezahlt: false, tatsaechlich: '' }, e.ablesungen ? { ablesungen: [] } : {}));
+  if (v.spalten) l.spalten = JSON.parse(JSON.stringify(v.spalten));
   if (v.portionen) l.portionen = v.portionen;
   if (v.text) l.text = v.text;
   if (v.budget !== undefined) l.budget = v.budget;
@@ -124,7 +125,8 @@ function eintragNeu(l, text, extra = {}) {
     e.abteilung = abteilungRaten(e.text, D().gelernt);
     e.preis = '';
   }
-  if (l.typ === 'todo') Object.assign(e, { faellig: '', prio: false, wiederholung: '' });
+  if (istTodo(l)) Object.assign(e, { faellig: '', prio: false, wiederholung: '' });
+  if (l.typ === 'todoplus') e.werte = {};
   if (l.typ === 'kosten') Object.assign(e, { kategorie: 'Material', menge: 1, einheit: 'Stk.', preis: '', tatsaechlich: '', bezahlt: false });
   if (['wunsch', 'rezept', 'verliehen'].includes(l.typ)) return eintragNeu3(l, e, extra);
   return Object.assign(e, extra);
@@ -186,7 +188,7 @@ function vorschau(l) {
     const s = kostenSummen(l);
     return { zeile: `${euro(s.voraussichtlich)}${l.budget ? ` von ${euro(l.budget)}` : ''}`, anteil: l.budget ? Math.min(1, s.voraussichtlich / l.budget) : null, warn: l.budget && s.voraussichtlich > l.budget };
   }
-  if (l.typ === 'todo') {
+  if (istTodo(l)) {
     const offen = e.filter((x) => !x.erledigt);
     const faellig = offen.filter((x) => x.faellig && tageBis(x.faellig) <= 0).length;
     return { zeile: offen.length ? `${offen.length} offen${faellig ? ` · ${faellig} fällig` : ''}` : 'Alles erledigt', anteil: e.length ? 1 - offen.length / e.length : null, warn: faellig > 0 };
@@ -201,11 +203,11 @@ function vorschau(l) {
 function trifft(l, q) {
   if (!q) return true;
   q = q.toLowerCase();
-  return l.titel.toLowerCase().includes(q) || (l.text || '').toLowerCase().includes(q) || (l.anhaenge || []).some((a) => a.name.toLowerCase().includes(q)) || l.eintraege.some((e) => (e.text || '').toLowerCase().includes(q) || (e.kategorie || '').toLowerCase().includes(q));
+  return l.titel.toLowerCase().includes(q) || (l.text || '').toLowerCase().includes(q) || (l.anhaenge || []).some((a) => a.name.toLowerCase().includes(q)) || l.eintraege.some((e) => (e.text || '').toLowerCase().includes(q) || (e.kategorie || '').toLowerCase().includes(q) || (e.werte && l.spalten ? l.spalten.some((s) => tpWertText(s, e.werte[s.id]).toLowerCase().includes(q)) : false));
 }
 function heuteFaellig() {
   const aus = [];
-  for (const l of aktive()) if (l.typ === 'todo') for (const e of l.eintraege) if (!e.erledigt && e.faellig && tageBis(e.faellig) <= 0) aus.push({ l, e });
+  for (const l of aktive()) if (istTodo(l)) for (const e of l.eintraege) if (!e.erledigt && e.faellig && tageBis(e.faellig) <= 0) aus.push({ l, e });
   return aus.sort((a, b) => a.e.faellig.localeCompare(b.e.faellig) || (b.e.prio - a.e.prio));
 }
 
@@ -277,7 +279,7 @@ function heuteDran() {
   const aus = [];
   const heute = heuteISO();
   for (const l of aktive()) {
-    if (l.typ === 'todo') for (const e of l.eintraege) {
+    if (istTodo(l)) for (const e of l.eintraege) {
       if (e.erledigt) continue;
       const st = e.faellig ? dringlichkeit(e.faellig) : '';
       const erinnertHeute = e.erinnerung && e.erinnerung.slice(0, 10) <= heute;
@@ -412,7 +414,7 @@ function zeichneListe(m, l) {
   $('#teilen-btn', m).addEventListener('click', () => teilen(l));
   $('#menue-btn', m).addEventListener('click', (e) => listenMenue(l, e.currentTarget));
   const inhalt = $('.liste-inhalt', m);
-  ({ notiz: zeichneNotiz, notizplus: zeichneNotizPlus, material: zeichneMaterial, wunsch: zeichneWunsch, rezept: zeichneRezept, verliehen: zeichneVerliehen, zaehler: zeichneZaehler, checkliste: zeichneCheck, packliste: zeichneCheck, todo: zeichneTodo, einkauf: zeichneEinkauf, kosten: zeichneKosten })[l.typ](inhalt, l);
+  ({ notiz: zeichneNotiz, notizplus: zeichneNotizPlus, material: zeichneMaterial, wunsch: zeichneWunsch, rezept: zeichneRezept, verliehen: zeichneVerliehen, zaehler: zeichneZaehler, checkliste: zeichneCheck, packliste: zeichneCheck, todo: zeichneTodo, todoplus: zeichneTodoPlus, einkauf: zeichneEinkauf, kosten: zeichneKosten })[l.typ](inhalt, l);
 }
 
 function listenMenue(l, anker) {
@@ -421,6 +423,8 @@ function listenMenue(l, anker) {
     ...(!['notiz', 'notizplus', 'kosten', 'material', 'rezept', 'zaehler'].includes(l.typ) ? [['zuruecksetzen', l.typ === 'einkauf' ? 'Alle Häkchen entfernen' : 'Häkchen zurücksetzen (wiederverwenden)', () => mitRueckgaengig('Häkchen zurückgesetzt', () => { l.eintraege.forEach((e) => { e.erledigt = false; e.erledigtAm = null; }); l.geaendert = Date.now(); })]] : []),
     ...(!['notiz', 'notizplus', 'kosten', 'material', 'rezept', 'zaehler'].includes(l.typ) ? [['papierkorb', l.typ === 'einkauf' ? 'Gekaufte entfernen' : 'Erledigte entfernen', () => mitRueckgaengig('Erledigte entfernt', () => { l.eintraege = l.eintraege.filter((e) => !e.erledigt); l.geaendert = Date.now(); })]] : []),
     ...(l.typ === 'einkauf' ? [['kosten', l.preise ? 'Preise ausblenden' : 'Preise anzeigen', () => { l.preise = !l.preise; geaendert(l); zeichnen(); }]] : []),
+    ...(l.typ === 'todo' ? [['todoplus', 'In To-Do++ umwandeln (Spalten wie Excel)', () => { mitRueckgaengig(`„${l.titel}“ ist jetzt eine To-Do++-Liste`, () => { zuTodoPlus(l); l.geaendert = Date.now(); }); }]] : []),
+    ...(l.typ === 'todoplus' ? [['spalte', 'Spalten verwalten', () => spaltenVerwalten(l, () => zeichnen())], ['export', 'Als Excel-Tabelle (CSV)', () => { herunterladen(new Blob([alsCSV(l)], { type: 'text/csv;charset=utf-8' }), dateiName(l.titel) + '.csv'); toast('CSV gespeichert – öffnet sich in Excel'); }]] : []),
     ['drucken', 'Drucken / als PDF speichern', () => drucken(l)],
     ['vorlage', 'Als Vorlage speichern', () => alsVorlage(l)],
     ['kopieren', 'Duplizieren', async () => {
@@ -450,7 +454,7 @@ async function alsVorlage(l) {
   const { wert, form } = await dialog({ titel: 'Als Vorlage speichern', inhalt: `<label class="feld">Name der Vorlage<input name="name" value="${esc(l.titel)}" maxlength="80"></label><p class="hinweis">Häkchen und bezahlte Beträge werden nicht mit gespeichert.</p>`,
     knoepfe: [{ label: 'Abbrechen', wert: false }, { label: 'Speichern', wert: true, primaer: true }] });
   if (!wert) return;
-  const v = { id: uid(), typ: l.typ, titel: form.name.value.trim() || l.titel, text: l.text || '', budget: l.budget, preise: l.preise,
+  const v = { id: uid(), typ: l.typ, titel: form.name.value.trim() || l.titel, text: l.text || '', budget: l.budget, preise: l.preise, spalten: l.spalten ? JSON.parse(JSON.stringify(l.spalten)) : undefined,
     eintraege: l.eintraege.map((e) => Object.assign({}, e, { erledigt: false, erledigtAm: null, bezahlt: false, tatsaechlich: '' })) };
   D().vorlagen.push(v); Speicher.speichern();
   toast(`Vorlage „${v.titel}“ gespeichert`);
@@ -462,7 +466,7 @@ function neuZeile(l, extra = '', platzhalter = 'Neuer Punkt …') {
     <span class="neu-plus">${sym('plus')}</span>
     <input name="text" placeholder="${esc(platzhalter)}" aria-label="${esc(platzhalter)}" ${l.typ === 'einkauf' ? 'list="einkauf-vorschlaege"' : ''} enterkeyhint="done">
     ${extra}
-    ${['todo', 'checkliste', 'packliste', 'einkauf', 'wunsch', 'rezept', 'verliehen'].includes(l.typ) ? `<button type="button" class="icon-btn mit-text klein" data-mehrere title="Viele Punkte auf einmal eingeben">${sym('liste')}<span>Mehrere</span></button>` : ''}
+    ${['todo', 'todoplus', 'checkliste', 'packliste', 'einkauf', 'wunsch', 'rezept', 'verliehen'].includes(l.typ) ? `<button type="button" class="icon-btn mit-text klein" data-mehrere title="Viele Punkte auf einmal eingeben">${sym('liste')}<span>Mehrere</span></button>` : ''}
     ${mikroKnopf()}
     <button type="submit" class="haupt klein">Hinzufügen</button>
   </form>`;
@@ -589,8 +593,8 @@ function einfuegenMehrzeilig(c) {
   mikroBinden(c, inp);
   $('[data-mehrere]', c)?.addEventListener('click', async () => {
     const l = finde(ansicht.id);
-    const was = l.typ === 'todo' ? 'Aufgabe' : l.typ === 'einkauf' ? 'Artikel' : 'Punkt';
-    const extra = l.typ === 'todo' ? 'Datum und Wiederholung aus der Eingabezeile gelten für alle.' : l.typ === 'einkauf' ? 'Menge vorne geht auch: „2 Milch“.' : 'Die Gruppe aus der Eingabezeile gilt für alle.';
+    const was = istTodo(l) ? 'Aufgabe' : l.typ === 'einkauf' ? 'Artikel' : 'Punkt';
+    const extra = l.typ === 'todoplus' ? 'Das Datum aus der Eingabezeile gilt für alle. Aus Excel kopierte Zeilen werden auf die Spalten verteilt.' : l.typ === 'todo' ? 'Datum und Wiederholung aus der Eingabezeile gelten für alle.' : l.typ === 'einkauf' ? 'Menge vorne geht auch: „2 Milch“.' : 'Die Gruppe aus der Eingabezeile gilt für alle.';
     const { wert, form } = await dialog({ titel: 'Mehrere auf einmal', breit: true,
       inhalt: `<textarea name="zeilen" rows="14" class="mehrere-text" placeholder="Eine ${was} pro Zeile, z. B.\nUmzugskartons besorgen\nUmzugswagen mieten\nStrom ummelden"></textarea><p class="hinweis">Eine ${was} pro Zeile, beliebig viele. Auch aus Word, Excel oder WhatsApp einfügen. ${extra}</p>`,
       knoepfe: [{ label: 'Abbrechen', wert: false }, { label: 'Alle hinzufügen', wert: true, primaer: true }] });
@@ -1017,6 +1021,8 @@ function drucken(l) {
       const g = (Number(e.menge) || 0) * (Number(e.preis) || 0); const t = e.tatsaechlich === '' || e.tatsaechlich === undefined ? null : Number(e.tatsaechlich);
       return `<tr><td>${esc(e.text)}</td><td>${esc(e.kategorie || '')}</td><td class="r">${zahlText(e.menge)}</td><td>${esc(e.einheit || '')}</td><td class="r">${e.preis === '' ? '' : euro(e.preis)}</td><td class="r">${euro(t ?? g)}</td><td>${e.bezahlt ? '✓' : ''}</td></tr>`;
     }).join('')}</tbody><tfoot><tr><td colspan="5">Summe</td><td class="r">${euro(sm.voraussichtlich)}</td><td></td></tr>${l.budget ? `<tr><td colspan="5">Budget</td><td class="r">${euro(l.budget)}</td><td></td></tr>` : ''}</tfoot></table>`;
+  } else if (l.typ === 'todoplus') {
+    inhalt = druckTodoPlus(l);
   } else if (l.typ === 'notiz' || l.typ === 'notizplus') {
     inhalt = `<div class="druck-text">${esc(l.text || '')}</div>${(l.anhaenge || []).length ? `<h3>Anhänge</h3><ul>${l.anhaenge.map((a) => `<li>${esc(a.name)}</li>`).join('')}</ul>` : ''}`;
   } else {
@@ -1143,6 +1149,7 @@ function alsText(l) {
       for (const e of l.eintraege.filter((x) => (x.kategorie || '') === g)) z.push(`${e.erledigt ? '☑' : '☐'} ${e.text}`);
     }
   }
+  if (l.typ === 'todoplus') alsTextTodoPlus(l, z);
   if (l.typ === 'todo') {
     z.push('');
     for (const e of l.eintraege.filter((x) => !x.erledigt).sort((a, b) => (a.faellig || '9').localeCompare(b.faellig || '9')))
